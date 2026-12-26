@@ -2,7 +2,7 @@ import re, html, base64, json, socket, requests
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
-CHANNELS = ["VmessProtocol", "v2rayngvpn"]
+CHANNELS = ["VmessProtocol", "v2rayngvpn", "Gp_config", "configraygan"]
 PAT = re.compile(r'(?:vless|vmess|trojan|ss|hysteria2|hy2)://[^\s<>"\'`]+')
 
 def decode(s):
