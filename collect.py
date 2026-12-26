@@ -2,7 +2,7 @@ import re, html, base64, json, socket, requests
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
-CHANNELS = ["VmessProtocol"]  # کانال‌های دیگه رو هم اینجا اضافه کن
+CHANNELS = ["VmessProtocol", "v2rayngvpn"]
 PAT = re.compile(r'(?:vless|vmess|trojan|ss|hysteria2|hy2)://[^\s<>"\'`]+')
 
 def decode(s):
@@ -49,7 +49,8 @@ for ch in CHANNELS:
             continue
         found[link] = None
         kept += 1
-    print(ch, "status", r.status_code, "links", len(links), "kept", kept)
+    ss = sum(l.startswith("ss://") for l in links)
+    print(ch, "status", r.status_code, "links", len(links), "ss", ss, "kept", kept)
 
 links = list(found)
 with ThreadPoolExecutor(30) as pool:
