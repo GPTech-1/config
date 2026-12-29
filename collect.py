@@ -2,20 +2,20 @@ import re, html, base64, json, socket, requests
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
-CHANNELS = ["VmessProtocol", "v2rayngvpn", "Gp_config", "configraygan"]
+CHANNELS = [l.strip().rstrip("/").split("/")[-1].lstrip("@")
+            for l in open("channels.txt") if l.strip()]
 PAT = re.compile(r'(?:vless|vmess|trojan|ss|hysteria2|hy2)://[^\s<>"\'`]+')
 
 def decode(s):
     try:
         return base64.urlsafe_b64decode(
-            s.replace("+", "-").replace("/", "_") + "=" * (-len(s) % 4)
-        ).decode()
+            s.replace("+", "-").replace("/", "_") + "=" * (-len(s) % 4)).decode()
     except Exception:
         return ""
 
 def alive(link):
     if link.startswith(("hy2://", "hysteria2://")):
-        return True  # UDP است و با این روش تست نمیشه
+        return True
     try:
         body = link.split("://", 1)[1].split("#")[0]
         if link.startswith("vmess://"):
@@ -43,14 +43,11 @@ for ch in CHANNELS:
     for block in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", text):
         text += "\n" + decode(block)
     links = PAT.findall(text)
-    kept = 0
     for link in links:
         if link.startswith("vless://") and not re.search(r"security=(tls|reality)|encryption=mlkem", link):
             continue
         found[link] = None
-        kept += 1
-    ss = sum(l.startswith("ss://") for l in links)
-    print(ch, "status", r.status_code, "links", len(links), "ss", ss, "kept", kept)
+    print(ch, "links", len(links))
 
 links = list(found)
 with ThreadPoolExecutor(30) as pool:
