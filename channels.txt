@@ -1,0 +1,21 @@
+# هر خط یک کانال عمومی (بدون @). کانال‌های خودتان را بالای لیست اضافه کنید.
+configV2rayNG
+v2rayng_org
+v2rayngvpn
+flyv2ray
+FreeVlessVpn
+PrivateVPNs
+vmessiran
+v2ray_outlineir
+reality_daily
+VlessConfig
+V2rayN_Free
+configV2rayForFree
+v2rayng_fa2
+DigiV2ray
+V2Ray_FreedomIran
+Outline_Vpn
+ConfigsHUB
+VPNCUSTOMIZE
+vpn_proxy_custom
+ServerNett
