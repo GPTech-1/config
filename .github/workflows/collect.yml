@@ -1,25 +1,22 @@
-name: Collect servers
+name: collect
 on:
   workflow_dispatch:
+  push:
+    paths: [collect.py, sources.txt, channels.txt, own.txt]
 permissions:
   contents: write
-concurrency:
-  group: collect
+concurrency: collect
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Get Xray
-        run: |
-          curl -fsSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
-          unzip -qo xray.zip xray -d "$RUNNER_TEMP"
-      - run: XRAY="$RUNNER_TEMP/xray" python3 collect.py
-      - name: Save
-        run: |
-          rm -f xray.zip
-          git config user.name gpvpn-bot
-          git config user.email actions@users.noreply.github.com
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python collect.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add sub.txt
-          git diff --cached --quiet || { git commit -qm "update servers" && git push; }
+          git diff --cached --quiet || (git commit -m "update sub" && git pull --rebase && git push)
