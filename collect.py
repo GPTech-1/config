@@ -1,153 +1,92 @@
-#!/usr/bin/env python3
-"""Collect share links from sources.txt, keep the ones that really pass traffic, write sub.txt."""
-import base64, json, os, random, re, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+"""Builds sub.txt from own.txt (yours, always first), channels.txt and sources.txt."""
+import base64, html, json, re, socket, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-KEEP, MINIMUM, MAX_TEST, BATCH = 200, 10, 4000, 50
-XRAY = os.environ.get("XRAY", "./xray")
-LINK = re.compile(r"(?:vless|vmess|trojan|ss)://[^\s<>\"'`]+")
+LIMIT = 600
+PAT = re.compile(r'(?:vless|vmess|trojan|ss|hysteria2|hy2)://[^\s<>"\'`]+')
+
+def lines(f):
+    return [l.strip() for l in open(f, encoding='utf-8') if l.strip() and not l.startswith('#')]
 
 def b64(s):
-    s = s.strip().replace("-", "+").replace("_", "/")
-    return base64.b64decode(s + "=" * (-len(s) % 4)).decode("utf-8", "ignore")
+    return base64.b64decode(s.replace('-', '+').replace('_', '/') + '==').decode('utf-8', 'ignore')
 
-def fetch(source):
-    if source.startswith("@"):  # public Telegram channel
-        source = "https://t.me/s/" + source[1:]
+def get(url):
     try:
-        req = urllib.request.Request(source, headers={"User-Agent": "Mozilla/5.0"})
-        text = urllib.request.urlopen(req, timeout=25).read(20_000_000).decode("utf-8", "ignore")
-        if "://" not in text[:2000] and "<" not in text[:200]:
-            text = b64(text)
-        if "t.me/s/" in source:
-            text = text.replace("<br/>", "\n").replace("&amp;", "&")
-        found = LINK.findall(text)
-        print(f"{len(found):6}  {source}")
-        return found
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        return urllib.request.urlopen(req, timeout=20).read().decode('utf-8', 'ignore')
     except Exception as e:
-        print(f"  fail  {source}: {e}")
-        return []
+        print('failed', url, e)
+        return ''
 
-def stream(net, security, q):
-    net = net or "tcp"
-    s = {"network": net}
-    host, path = q("host"), q("path") or "/"
-    if net == "ws": s["wsSettings"] = {"path": path, "host": host}
-    elif net == "httpupgrade": s["httpupgradeSettings"] = {"path": path, "host": host}
-    elif net == "xhttp": s["xhttpSettings"] = {"path": path, "host": host, "mode": q("mode") or "auto"}
-    elif net == "grpc": s["grpcSettings"] = {"serviceName": q("serviceName")}
-    elif net in ("tcp", "raw"):
-        if q("headerType") == "http":
-            s["tcpSettings"] = {"header": {"type": "http", "request": {"path": [path], "headers": {"Host": [host]}}}}
-    else: raise ValueError("transport")
-    sni, fp = q("sni") or host, q("fp") or "chrome"
-    if security == "tls":
-        s["security"] = "tls"
-        s["tlsSettings"] = {"serverName": sni, "fingerprint": fp}
-        if q("alpn"): s["tlsSettings"]["alpn"] = q("alpn").split(",")
-    elif security == "reality":
-        s["security"] = "reality"
-        s["realitySettings"] = {"serverName": sni, "fingerprint": fp, "publicKey": q("pbk"), "shortId": q("sid"), "spiderX": q("spx")}
-    return s
+def from_sub(url):
+    body = get(url)
+    if body and '://' not in body:
+        try: body = b64(body.strip())
+        except Exception: return []
+    return PAT.findall(body)
 
-def outbound(link):
-    """The same formats the app understands."""
-    scheme, body = link.split("://", 1)
-    if scheme == "vmess":
-        j = json.loads(b64(body.split("#")[0]))
-        q = lambda k: str(j.get({"serviceName": "path", "headerType": "type"}.get(k, k), "") or "")
-        st = {"address": str(j["add"]), "port": int(j["port"]), "id": j["id"], "security": j.get("scy") or "auto"}
-        return {"protocol": "vmess", "settings": st, "streamSettings": stream(j.get("net"), j.get("tls"), q)}
-    if scheme == "ss":
-        b = body.split("#")[0].split("?")[0].rstrip("/")
-        if "@" not in b: b = b64(b)
-        user, host = b.rsplit("@", 1)
-        user = urllib.parse.unquote(user)
-        if ":" not in user: user = b64(user)
-        method, password = user.split(":", 1)
-        address, port = host.rsplit(":", 1)
-        st = {"address": address.strip("[]"), "port": int(port), "method": method, "password": password}
-        return {"protocol": "shadowsocks", "settings": st, "streamSettings": {"network": "tcp"}}
-    u = urllib.parse.urlsplit(link)
-    query = dict(urllib.parse.parse_qsl(u.query))
-    q = lambda k: query.get(k, "")
-    user = urllib.parse.unquote(u.netloc.rsplit("@", 1)[0])
-    st = {"address": u.hostname, "port": int(u.port)}
-    if scheme == "vless": st.update(id=user, encryption=q("encryption") or "none", flow=q("flow"))
-    else: st["password"] = user
-    security = q("security") or ("none" if scheme == "vless" else "tls")
-    return {"protocol": scheme, "settings": st, "streamSettings": stream(q("type"), security, q)}
+def from_channel(name):
+    page = get('https://t.me/s/' + name.lstrip('@'))
+    text = html.unescape(re.sub(r'<br\s*/?>', '\n', page))
+    found = PAT.findall(re.sub(r'</?(?:code|pre|a|b|i|div|span)[^>]*>', ' ', text))
+    print(name, len(found))
+    return found[::-1]  # newest first
 
-def reachable(item):
+def parse(link):
+    """(identity without the name, host, port), or None."""
     try:
-        s = item[1]["settings"]
-        socket.create_connection((s["address"], s["port"]), 3).close()
+        if link.startswith('vmess://'):
+            j = json.loads(b64(link[8:].split('#')[0]))
+            j.pop('ps', None)
+            return json.dumps(j, sort_keys=True), j['add'], int(j['port'])
+        body = link.split('#')[0]
+        rest = body.split('://')[1]
+        if '@' not in rest: rest = b64(rest)
+        host, port = re.search(r'@(\[[^\]]+\]|[^:/?]+):(\d+)', rest).groups()
+        return body, host.strip('[]'), int(port)
+    except Exception:
+        return None
+
+def alive(link):
+    if link.startswith('hy'): return True
+    p = parse(link)
+    try:
+        socket.create_connection((p[1], p[2]), 3).close()
         return True
     except Exception:
         return False
 
-def passes(port):
-    r = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{time_total}", "--max-time", "8",
-                        "--socks5-hostname", f"127.0.0.1:{port}", "https://www.gstatic.com/generate_204"],
-                       capture_output=True, text=True)
-    code, _, seconds = r.stdout.partition(" ")
-    return float(seconds) if code == "204" else None
+def rename(link, n):
+    if link.startswith('vmess://'):
+        j = json.loads(b64(link[8:].split('#')[0]))
+        j['ps'] = f'GPVPN-{n}'
+        return 'vmess://' + base64.b64encode(json.dumps(j).encode()).decode()
+    return link.split('#')[0] + f'#GPVPN-{n}'
 
-def test(items):
-    """One core per batch, one local port per server. A config the core rejects splits the batch."""
-    if not items: return []
-    config = {"log": {"loglevel": "none"},
-              "inbounds": [{"tag": f"i{n}", "protocol": "socks", "listen": "127.0.0.1", "port": 20000 + n} for n in range(len(items))],
-              "outbounds": [dict(o, tag=f"o{n}") for n, (_, o) in enumerate(items)],
-              "routing": {"rules": [{"type": "field", "inboundTag": [f"i{n}"], "outboundTag": f"o{n}"} for n in range(len(items))]}}
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(config, f)
-    core = subprocess.Popen([XRAY, "run", "-c", f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        time.sleep(1.5)
-        if core.poll() is not None:
-            half = len(items) // 2
-            return test(items[:half]) + test(items[half:]) if half else []
-        with ThreadPoolExecutor(len(items)) as pool:
-            times = list(pool.map(passes, range(20000, 20000 + len(items))))
-        return [(t, items[n][0]) for n, t in enumerate(times) if t]
-    finally:
-        core.kill()
-        core.wait()
-        os.unlink(f.name)
-
-def rename(link, number):
-    name = f"GPVPN-{number}"
-    if link.startswith("vmess://"):
-        j = json.loads(b64(link[8:].split("#")[0]))
-        j["ps"] = name
-        return "vmess://" + base64.b64encode(json.dumps(j).encode()).decode()
-    return link.split("#")[0] + "#" + name
+def round_robin(groups):
+    for i in range(max(map(len, groups), default=0)):
+        for g in groups:
+            if i < len(g): yield g[i]
 
 def main():
-    sources = [l.strip() for l in open("sources.txt", encoding="utf-8") if l.strip() and not l.startswith("#")]
-    if not sources: sys.exit("sources.txt is empty: add subscription links or @channels")
-    with ThreadPoolExecutor(8) as pool:
-        links = {l.split("#")[0]: l for found in pool.map(fetch, sources) for l in found}
-    items = []
-    for link in links.values():
-        try: items.append((link, outbound(link)))
-        except Exception: pass
-    random.shuffle(items)
-    print("unique:", len(items))
-    with ThreadPoolExecutor(100) as pool:
-        items = [i for i, ok in zip(items, pool.map(reachable, items)) if ok][:MAX_TEST]
-    print("reachable:", len(items))
-    good = []
-    for start in range(0, len(items), BATCH):
-        good += test(items[start:start + BATCH])
-        print(f"tested {min(start + BATCH, len(items))}, working {len(good)}", flush=True)
-        if len(good) >= KEEP * 2: break
-    if len(good) < MINIMUM: sys.exit("too few working servers, sub.txt left unchanged")
-    good.sort()
-    with open("sub.txt", "w", encoding="utf-8") as f:
-        f.write("\n".join(rename(l, n) for n, (_, l) in enumerate(good[:KEEP], 1)) + "\n")
-    print("written:", min(len(good), KEEP))
+    with ThreadPoolExecutor(10) as ex:
+        channels = list(ex.map(from_channel, lines('channels.txt')))
+        subs = list(ex.map(from_sub, lines('sources.txt')))
+    seen, own, other = set(), [], []
+    for target, links in ((own, lines('own.txt')), (other, round_robin(channels + subs))):
+        for link in links:
+            p = parse(link)
+            if p and p[0] not in seen:
+                seen.add(p[0])
+                target.append(link)
+    with ThreadPoolExecutor(64) as ex:
+        other = [l for l, ok in zip(other[:3000], ex.map(alive, other[:3000])) if ok]
+    result = (own + other)[:LIMIT]
+    # Never replace a good list with an empty one.
+    if result:
+        open('sub.txt', 'w', encoding='utf-8').write('\n'.join(rename(l, i) for i, l in enumerate(result, 1)) + '\n')
+    print('own', len(own), 'others', len(other), 'written', len(result))
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
