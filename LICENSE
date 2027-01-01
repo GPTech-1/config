@@ -1,0 +1,80 @@
+WHITEXVPN ATTRIBUTION LICENSE
+
+Version 1.0
+
+Copyright (c) 2027 WhitexVPN. All rights reserved.
+
+Original Author: WhitexVPN
+GitHub Organization: https://github.com/GPTech-1
+
+1. SCOPE
+
+This license applies to the following repositories:
+
+- https://github.com/GPTech-1/vpn_app_android
+- https://github.com/GPTech-1/vpn_app_windows
+- https://github.com/GPTech-1/config2
+- https://github.com/GPTech-1/WhitexVPN-Update
+
+2. PERMITTED USE
+
+Users are permitted to:
+
+- Use the software for personal or commercial purposes.
+- Run the software.
+- Distribute unmodified copies of the software.
+- Incorporate unmodified portions of the software into other projects, subject to this license.
+
+3. MANDATORY ATTRIBUTION
+
+Any person or organization using, distributing, or incorporating any portion of the original WhitexVPN source code must:
+
+- Clearly credit WhitexVPN as the original source.
+- Include a link to the original GitHub repository.
+- Preserve all copyright and license notices.
+- Include the attribution in the project's documentation or third-party notices.
+
+This requirement applies to reused portions of the source code, including small portions, where attribution requirements are legally enforceable.
+
+Required attribution format:
+
+"Contains code originally developed by WhitexVPN.
+Original source: https://github.com/GPTech-1"
+
+4. MODIFICATION RESTRICTIONS
+
+Without prior written permission from WhitexVPN, users may not:
+
+- Modify or create derivative versions of the licensed source code.
+- Remove or alter copyright notices.
+- Claim original authorship of WhitexVPN's code.
+- Redistribute modified versions of the original source code.
+
+5. COMMERCIAL USE
+
+Commercial use is permitted only when all conditions of this license are respected.
+
+6. THIRD-PARTY COMPONENTS
+
+Third-party libraries, dependencies, and components remain subject to their own respective licenses.
+
+This license does not grant ownership or additional rights over third-party materials.
+
+7. NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+
+8. TERMINATION
+
+Any rights granted under this license terminate automatically upon material violation of its conditions, subject to applicable law.
+
+9. RESERVATION OF RIGHTS
+
+All rights not expressly granted by this license are reserved by WhitexVPN.
+
+For licensing inquiries and written permissions, contact the copyright holder through the official project channels.
+
+---
+
+Copyright © 2027 WhitexVPN.
+All rights reserved.
